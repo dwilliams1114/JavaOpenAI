@@ -38,16 +38,20 @@ public class APITest {
 	}
 	
 	static void doBatch() {
+		
+		// Create a name for our batch job (using a timestamp)
 		long time = System.currentTimeMillis();
 		final OpenAIBatch batch = new OpenAIBatch("TestBatchFile_" + time);
 		
+		// Build our prompt
 		OpenAIPrompt prompt = new OpenAIPrompt();
 		prompt.setModel("gpt-4o");
 		prompt.setMaxResponseTokens(128);
 		prompt.setUserPrompt("Describe the image.");
 		prompt.setTemperature(0.5);
 		prompt.addImage(loadTestImage(), ImageDetail.LOW);
-		
+
+		// Add all our prompts to the batch
 		int promptNum = 0;
 		batch.addPrompt(prompt, "Prompt_" + promptNum + "_" + time);
 		//promptNum++;

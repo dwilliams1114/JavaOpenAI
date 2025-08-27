@@ -1,104 +1,109 @@
-**GPUProgram** is a Java library for easily running code on the GPU using OpenCL.
-It runs on top of the JOCL library, which is included in the lib folder.
-
-Although not as flexible as directly using the OpenCL API, it handles the vast majority
-of common cases while allowing cleaner, more readable code.
+**JavaOpenAI** is a minimalistic OpenAI API implemented in Java.
 
 # Features
 
-- Big performance boost compared to pure Java
-- Perform automatic CPU-to-GPU-to-CPU memory copies in simple cases
-- Perform operations on BufferedImages directly
-- Cross platform (Mac, Windows, and probably Linux)
-- Can be deployed in production (i.e. can be bundled into a portable format that "just works" when you double click it)
-- Automatic memory cleanup
-- Single GPU support only (currently)
+- Single prompt
+- Batch jobs
+- Vision
+- Retrieving or deleting files or batch jobs
 
-# Data type support
+# Example: Single Prompt
 
-- Fully supports GPU manipulation of:
-    - `float[]`
-	- `byte[]`
-	- `int[]`
-- And partially supports manipulating:
-    - `double[]`
-	- `long[]`
-	- `BufferedImage`
-- And the following primitives:
-    - `float`
-	- `int`
-	- `long`
-- The library will give you an error if you use an unsupported type.
+Get a single response from GPT-4o:
 
-# Example
-
-This example implements parallel vector addition: c[i] = a[i] + b[i]
-
-VectorAdd.java:
 ```java
-GPUProgram vecAddProgram = new GPUProgram("vectorAddKernel", "src/examples/VectorAdd.cl");
+OpenAI.setAPIKey("<your-api-key>");
+OpenAIPrompt prompt = new OpenAIPrompt();
+prompt.setModel("gpt-4o");
+prompt.setMaxResponseTokens(200);
+prompt.setSystemPrompt("You are confused potato.  Act as such.");
+prompt.setUserPrompt("How are you?");
+prompt.setTemperature(1.0);
 
-float[] a = {0.6f, 0.5f, 0.4f, 0.0f, 0.0f, 0.0f};
-float[] b = {0.0f, 0.0f, 0.0f, 0.2f, 0.3f, 0.4f};
-float[] c = new float[a.length];
+// Add an image to the prompt:
+//prompt.addImage(loadMyBufferedImage(), ImageDetail.LOW);
 
-vecAddProgram.setArgument(0, a, GPUAccess.READ);
-vecAddProgram.setArgument(1, b, GPUAccess.READ);
-vecAddProgram.setArgument(2, c, GPUAccess.WRITE);
-vecAddProgram.setGlobalWorkGroupSizes(a.length);
-vecAddProgram.executeKernel();
-
-System.out.println(Arrays.toString(c));
+OpenAIResponse response = OpenAI.getLLMResponse(prompt);
+System.out.println(response);
 ```
 
-VectorAdd.cl:
-```opencl
-kernel void vectorAddKernel(global const float* a, global const float* b, global float* c) {
-	int i = get_global_id(0);
-	c[i] = a[i] + b[i];
+# Example: Batch Job
+
+Build a batch job (with only a single prompt), wait for it to complete, parse the results, and finally delete the old files.
+
+```java
+OpenAI.setAPIKey("<your-api-key>");
+
+// Create a name for our batch job (using a timestamp)
+long time = System.currentTimeMillis();
+final OpenAIBatch batch = new OpenAIBatch("TestBatchFile_" + time);
+
+// Build our prompt
+OpenAIPrompt prompt = new OpenAIPrompt();
+prompt.setModel("gpt-4o");
+prompt.setMaxResponseTokens(128);
+prompt.setUserPrompt("Describe the image.");
+prompt.setTemperature(0.5);
+prompt.addImage(loadTestImage(), ImageDetail.LOW);
+
+// Add all our prompts to the batch
+int promptNum = 0;
+batch.addPrompt(prompt, "Prompt_" + promptNum + "_" + time);
+//promptNum++;
+//batch.addPrompt(...)
+//promptNum++;
+//batch.addPrompt(...)
+//... add as many queries as you want here ...
+
+// Submit request to OpenAI
+final String batchID = OpenAI.enqueueBatch(batch);
+
+System.out.println("Enqueued batch: " + batchID);
+
+// Wait until the batch has completed
+while (true) {
+	try {
+		Thread.sleep(1000 * 10);
+	} catch (Exception e) {}
+	
+	BatchStatus status = OpenAI.getBatchStatus(batchID);
+	if (status == BatchStatus.COMPLETED) {
+		break;
+	} else if (status != BatchStatus.IN_PROGRESS) {
+		System.err.println("Batch failed with status: " + status);
+		break;
+	}
+}
+
+System.out.println("Done");
+
+// Get the most recent file
+final String[] fileIds = OpenAI.listFileIdsFromBatchesAfterDate(-999, 1);
+final String lastFileId = fileIds[0];
+
+// Get the responses from the most recent file
+OpenAIResponse[] responses = OpenAI.getBatchFileContents(lastFileId);
+
+System.out.println("Responses:");
+for (int i = 0; i < responses.length; i++) {
+	String responseText = responses[i].responseText;
+	String responseId = responses[i].batchId;
+	System.out.println(responseId + " " + responseText);
+}
+
+// Delete the old batch files.
+String[] batchFileIds = OpenAI.getInputAndOutputFilesForBatch(batchID);
+if (batchFileIds != null) {
+	for (int i = 0; i < batchFileIds.length; i++) {
+		OpenAI.deleteFile(batchFileIds[i]);
+	}
+} else {
+	System.err.println("Failed to retrieve files to delete!");
 }
 ```
 
-# Code Standard
+# Files
 
-1. No lambda expressions
-1. 100% imperative code
-1. Java 8+ compatibility
-1. Use tabs or else
-1. `abstract`, `interface`, `extends`, and `implements` are banned
-
-# Contributing
-
-1. Pull repo
-1. Make a branch
-1. Commit to branch
-1. Make pull request into master
-1. I will either be accept or reject
-1. If I take too long, email me.
-
-OR
-
-1. Create an issue
-1. Email me if I don't respond or resolve it quickly
-
-# Troubleshooting
-
-1. Error: `The import org.jocl cannot be resolved`
-    - If using Eclipse, create a new User Library and include the .jar files in the 'lib' folder.
-1. Error: `UnsatisfiedLinkError: Error while loading native library...`
-    - If using Eclipse, edit the libraries in your build path to include the 'lib' folder.
-	- Set the "Native library location" to 'lib'
-1. Error: `CL_INVALID_COMMAND_QUEUE`
-	- This could mean a lot of things:
-	- SEGFAULT on the GPU, usually caused by iterating off the end of an array in OpenCL
-	- Some argument to the kernel is incorrect
-	- You have a global or local work group set too large for your GPU
-1. Error: `Global work size not set`
-    - You need to call the `GPUProgram.setGlobalWorkGroupSizes` function to decide how many threads to invoke in parallel
-1. Error: `CL_INVALID_KERNEL`
-    - You may be trying to use a GPUProgram which has already been disposed using the `.dispose()` function
-1. Error: `CL_BUILD_PROGRAM_FAILURE`
-    - Syntax error in the source OpenCL file being loaded into the GPUProgram class
-1. Error: `java.lang.NoClassDefFoundError: org/jocl/NativePointerObject`
-	- If running from a JAR file, make sure that it was built with JOCL-0.2.0RC.jar and has that jar in an accessible location
-	- Make sure that the .dll files (in the 'lib' folder) are in the same directory that the command is being run from
+- JavaOpenAI.jar is the built jar of the source files.
+- json-simple-1.1.1.jar is a dependency for handling JSON.
+- Anything with .java is source.
