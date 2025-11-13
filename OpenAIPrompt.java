@@ -15,6 +15,9 @@ import javax.imageio.plugins.jpeg.JPEGImageWriteParam;
 
 public class OpenAIPrompt {
 	
+	// How long to wait for the response to return milliseconds
+	protected int socketReadTimeout = 12 * 1000;
+	
 	// The model to be used
 	protected String modelName = null;
 	
@@ -22,11 +25,15 @@ public class OpenAIPrompt {
 	protected double temperature = -1;
 	protected int maxResponseTokens = -1;
 	
+	// The reasoning effort to be used in this response
+	protected String reasoningEffort = null;
+	
 	// The messages to the model
-	protected String systemMessage = null;
-	protected String userMessage = null;
-	protected ArrayList<String> images = new ArrayList<String>();
-	protected ArrayList<ImageDetail> imageDetails = new ArrayList<ImageDetail>();
+	protected ArrayList<ChatMessage> messages = new ArrayList<ChatMessage>(1);
+	
+	public void setTimeout(int seconds) {
+		socketReadTimeout = seconds * 1000;
+	}
 	
 	public void setTemperature(double temperature) {
 		this.temperature = temperature;
@@ -40,15 +47,27 @@ public class OpenAIPrompt {
 		this.modelName = modelName;
 	}
 	
-	public void setSystemPrompt(String systemPrompt) {
-		this.systemMessage = systemPrompt;
+	public void setReasoningEffort(ReasoningEffort effort) {
+		reasoningEffort = effort.toString();
 	}
 	
-	public void setUserPrompt(String userPrompt) {
-		this.userMessage = userPrompt;
+	public void addSystemMessage(String systemPrompt) {
+		messages.add(new ChatMessage("system", systemPrompt));
 	}
 	
-	public void addImage(BufferedImage image, ImageDetail imageDetail) {
+	public void addUserMessage(String userPrompt) {
+		messages.add(new ChatMessage("user", userPrompt));
+	}
+	
+	public void addDeveloperMessage(String developerPrompt) {
+		messages.add(new ChatMessage("developer", developerPrompt));
+	}
+	
+	public void addAssistantMessage(String assistantMessage) {
+		messages.add(new ChatMessage("assistant", assistantMessage));
+	}
+	
+	public void addImageToLastMessage(BufferedImage image, ImageDetail imageDetail) {
 		
 		final float compressionQuality = 0.65f;
 		
@@ -82,7 +101,15 @@ public class OpenAIPrompt {
 			return;
 		}
 		
-		images.add(base64String);
-		imageDetails.add(imageDetail);
+		if (messages.size() == 0) {
+			new Exception("There are no message to add an image to").printStackTrace();
+			System.exit(1);
+			return;
+		}
+		
+		// Add image data to the most recent message in the chat history
+		final ChatMessage lastMessage = messages.get(messages.size() - 1);
+		lastMessage.images.add(base64String);
+		lastMessage.imageDetails.add(imageDetail);
 	}
 }

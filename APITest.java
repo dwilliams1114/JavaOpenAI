@@ -4,7 +4,7 @@ import java.awt.image.BufferedImage;
 
 // Created by Daniel Williams
 // Created on August 10, 2024
-// Last updated on August 26, 2025
+// Last updated on November 12, 2025
 // This class is used for testing the APIs for OpenAI's chat models.
 
 public class APITest {
@@ -24,14 +24,14 @@ public class APITest {
 	
 	static void doSinglePrompt() {
 		OpenAIPrompt prompt = new OpenAIPrompt();
-		prompt.setModel("gpt-4o");
+		prompt.setModel("gpt-4o-mini");
 		prompt.setMaxResponseTokens(200);
-		prompt.setSystemPrompt("You are confused potato.  Act as such.");
-		prompt.setUserPrompt("How are you?");
-		prompt.setTemperature(1.0);
+		prompt.addSystemMessage("You are confused potato.  Act as such.");
+		prompt.addUserMessage("How are you?");
+		prompt.setTemperature(0.5);
 		
 		// Add an image to the prompt:
-		//prompt.addImage(loadTestImage(), ImageDetail.LOW);
+		//prompt.addImageToLastMessage(loadTestImage(), ImageDetail.LOW);
 		
 		OpenAIResponse response = OpenAI.getLLMResponse(prompt);
 		print(response);
@@ -45,11 +45,10 @@ public class APITest {
 		
 		// Build our prompt
 		OpenAIPrompt prompt = new OpenAIPrompt();
-		prompt.setModel("gpt-4o");
+		prompt.setModel("gpt-5-mini");
 		prompt.setMaxResponseTokens(128);
-		prompt.setUserPrompt("Describe the image.");
-		prompt.setTemperature(0.5);
-		prompt.addImage(loadTestImage(), ImageDetail.LOW);
+		prompt.addUserMessage("Describe the image.");
+		prompt.addImageToLastMessage(loadTestImage(), ImageDetail.LOW);
 
 		// Add all our prompts to the batch
 		int promptNum = 0;
@@ -114,7 +113,7 @@ public class APITest {
 	static BufferedImage loadTestImage() {
 		java.awt.image.BufferedImage testImage1 = null;
 		try {
-			testImage1 = javax.imageio.ImageIO.read(new java.io.File("D:\\Pictures\\Battleship Battle Guy 1.png"));
+			testImage1 = javax.imageio.ImageIO.read(new java.io.File("D:\\Pictures\\Toy Images\\Battleship Battle Guy 1.png"));
 		} catch (Exception e) {
 			e.printStackTrace();
 		}

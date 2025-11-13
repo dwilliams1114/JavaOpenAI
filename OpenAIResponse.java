@@ -7,20 +7,20 @@ public class OpenAIResponse {
 	public final int numInputTokens;
 	public final int numOutputTokens;
 	public final int totalTokens;
-	public final boolean wasCutOff;
+	public final String incompleteReason;
 	public final String rawResponse;
 	public final int responseCode;
 	public String batchId; // Only used for batch responses.
 	
 	public OpenAIResponse(String responseText, int numInputTokens,
-			int numOutputTokens, int totalTokens, boolean wasCutOff,
+			int numOutputTokens, int totalTokens, String incompleteReason,
 			String rawResponse, int responseCode) {
 		
 		this.responseText = responseText;
 		this.numInputTokens = numInputTokens;
 		this.numOutputTokens = numOutputTokens;
 		this.totalTokens = totalTokens;
-		this.wasCutOff = wasCutOff;
+		this.incompleteReason = incompleteReason;
 		this.rawResponse = rawResponse;
 		this.responseCode = responseCode;
 	}
@@ -32,7 +32,7 @@ public class OpenAIResponse {
 		s.append("Input tokens: " + numInputTokens + "\n");
 		s.append("Output tokens: " + numOutputTokens + "\n");
 		s.append("Total tokens: " + totalTokens + "\n");
-		s.append("Was cut off: " + wasCutOff + "\n");
+		s.append("Incomplete Reason: " + incompleteReason + "\n");
 		s.append("Response code: " + responseCode + "\n");
 		s.append("Response: " + responseText + "\n");
 		s.append("JSON: " + rawResponse + "\n");

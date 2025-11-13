@@ -6,8 +6,6 @@ import java.util.HashSet;
 
 public class OpenAIBatch {
 	
-	private final static String apiUrlString = "/v1/chat/completions";
-	
 	private final StringBuilder fullFile = new StringBuilder();
 	protected final String batchName;
 	private final HashSet<String> uniqueIdMap = new HashSet<String>();
@@ -42,18 +40,20 @@ public class OpenAIBatch {
 		String newLine = OpenAI.createJSONStringFromPrompt(prompt);
 		
 		// Approximate the number of tokens in the inputs.
-		approxTokenCount += estimateTokensInString(prompt.systemMessage);
-		approxTokenCount += estimateTokensInString(prompt.userMessage);
-		for (int i = 0; i < prompt.images.size(); i++) {
-			if (prompt.imageDetails.get(i) == ImageDetail.LOW) {
-				approxTokenCount += 85 * 9;
-			} else {
-				approxTokenCount += (85 + 170) * 9;
+		for (ChatMessage message : prompt.messages) {
+			approxTokenCount += estimateTokensInString(message.content);
+			
+			for (int i = 0; i < message.images.size(); i++) {
+				if (message.imageDetails.get(i) == ImageDetail.LOW) {
+					approxTokenCount += 85 * 9;
+				} else {
+					approxTokenCount += (85 + 170) * 9;
+				}
 			}
 		}
 		
 		fullFile.append("{\"custom_id\": \"" + uniqueID + "\", \"method\": \"POST\", \"url\": \"" +
-				apiUrlString + "\", \"body\": " + newLine + "}\r\n");
+				OpenAI.batchEndpoint + "\", \"body\": " + newLine + "}\r\n");
 	}
 	
 	// Return the estimated number of tokens in the input.

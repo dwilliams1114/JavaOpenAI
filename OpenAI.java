@@ -19,17 +19,19 @@ import org.json.simple.parser.JSONParser;
 
 // Created by Daniel Williams
 // Created on August 10, 2024
-// Last updated on August 17, 2024
+// Last updated on November 12, 2025
 // This is an API for accessing OpenAI's AI chat models.
 
 public class OpenAI {
 	
 	private static String apiKey = null;
 
-	private final static String chatUrlString  = "https://api.openai.com/v1/chat/completions";
+	protected final static String batchEndpoint = "/v1/responses";
+	private final static String chatUrlString  = "https://api.openai.com/v1/responses";
 	private final static String batchUrlString = "https://api.openai.com/v1/batches";
 	private final static String filesUrlString = "https://api.openai.com/v1/files";
-	private final static int socketReadTimeout = 12 * 1000; // milliseconds
+	
+	private final static int batchApiTimeoutMs = 5 * 1000;
 	
 	@SuppressWarnings("unchecked")
 	protected static String createJSONStringFromPrompt(OpenAIPrompt prompt) {
@@ -38,69 +40,58 @@ public class OpenAI {
 			new Exception("Must set model name").printStackTrace();
 			System.exit(1);
 		}
-		if (prompt.userMessage == null) {
-			new Exception("Must set user message").printStackTrace();
+		if (prompt.messages.size() == 0) {
+			new Exception("Request must contain at least one message").printStackTrace();
 			System.exit(1);
 		}
 		if (prompt.maxResponseTokens == -1) {
 			prompt.maxResponseTokens = 256;
 		}
 		
-		if (prompt.images.size() > 0 && prompt.userMessage == null) {
-			new Exception("User message must be included with images").printStackTrace();
-			System.exit(1);
-		}
-		
 		JSONObject rootJSON = new JSONObject();
 		rootJSON.put("model", prompt.modelName);
-		rootJSON.put("max_tokens", prompt.maxResponseTokens);
+		rootJSON.put("max_output_tokens", prompt.maxResponseTokens);
 		if (prompt.temperature != -1) {
 			rootJSON.put("temperature", prompt.temperature);
 		}
 		
-		ArrayList<JSONObject> messages = new ArrayList<JSONObject>();
-		
-		// Add the system message
-		if (prompt.systemMessage != null) {
-			
-			JSONObject systemMessageJSON = new JSONObject();
-			systemMessageJSON.put("role", "system");
-			systemMessageJSON.put("content", prompt.systemMessage);
-			
-			messages.add(systemMessageJSON);
+		if (prompt.reasoningEffort != null) {
+			JSONObject reasoningObj = new JSONObject();
+			reasoningObj.put("effort", prompt.reasoningEffort);
+			rootJSON.put("reasoning", reasoningObj);
 		}
 		
-		// Add the user message
-		if (prompt.userMessage != null) {
+		ArrayList<JSONObject> messages = new ArrayList<JSONObject>();
+		
+		// Add all the messages
+		for (ChatMessage message : prompt.messages) {
 			
 			ArrayList<JSONObject> contents = new ArrayList<JSONObject>();
 			
 			JSONObject textContentJSON = new JSONObject();
-			textContentJSON.put("type", "text");
-			textContentJSON.put("text", prompt.userMessage);
+			textContentJSON.put("type", "input_text");
+			textContentJSON.put("text", message.content);
 			
 			contents.add(textContentJSON);
 			
-			for (int i = 0; i < prompt.images.size(); i++) {
-				JSONObject base64JSON = new JSONObject();
-				base64JSON.put("url", "data:image/jpg;base64," + prompt.images.get(i));
-				base64JSON.put("detail", prompt.imageDetails.get(i).toString());
+			for (int i = 0; i < message.images.size(); i++) {
 				
 				JSONObject imageContentJSON = new JSONObject();
-				imageContentJSON.put("type", "image_url");
-				imageContentJSON.put("image_url", base64JSON);
+				imageContentJSON.put("type", "input_image");
+				imageContentJSON.put("image_url", "data:image/jpg;base64," + message.images.get(i));
+				imageContentJSON.put("detail", message.imageDetails.get(i).toString());
 				
 				contents.add(imageContentJSON);
 			}
 			
-			JSONObject userMessageJSON = new JSONObject();
-			userMessageJSON.put("role", "user");
-			userMessageJSON.put("content", contents);
+			JSONObject messageJSON = new JSONObject();
+			messageJSON.put("role", message.role);
+			messageJSON.put("content", contents);
 			
-			messages.add(userMessageJSON);
+			messages.add(messageJSON);
 		}
 
-		rootJSON.put("messages", messages);
+		rootJSON.put("input", messages);
 		
 		return rootJSON.toString();
 	}
@@ -108,7 +99,7 @@ public class OpenAI {
 	private static OpenAIResponse parseResponse(final String jsonString, final int responseCode) {
 		
 		if (jsonString == null) {
-			return new OpenAIResponse(null, 0, 0, 0, false, null, responseCode);
+			return new OpenAIResponse(null, 0, 0, 0, null, null, responseCode);
 		}
 		
 		JSONParser parser = new JSONParser();
@@ -121,19 +112,32 @@ public class OpenAI {
 			return null;
 		}
 		
-		JSONArray responseChoices = (JSONArray)json.get("choices");
-		JSONObject firstChoice = (JSONObject)responseChoices.get(0);
-		JSONObject response = (JSONObject)firstChoice.get("message");
-		String responseText = (String)response.get("content");
-		String finishReason = (String)firstChoice.get("finish_reason");
-		boolean didFinish = finishReason.equals("stop");
+		JSONObject incompleteDetails = (JSONObject)json.get("incomplete_details");
+		String incompleteReason = null;
+		if (incompleteDetails != null) {
+			incompleteReason = (String)incompleteDetails.get("reason");
+		}
 		JSONObject tokenData = (JSONObject)json.get("usage");
-		long promptTokens = (Long)tokenData.get("prompt_tokens");
-		long responseTokens = (Long)tokenData.get("completion_tokens");
+		long promptTokens = (Long)tokenData.get("input_tokens");
+		long responseTokens = (Long)tokenData.get("output_tokens");
 		long totalTokens = (Long)tokenData.get("total_tokens");
-		
+		JSONArray responseChoices = (JSONArray)json.get("output");
+		JSONObject firstChoice = null;
+		for (int i = 0; i < responseChoices.size(); i++) {
+			JSONObject choice = (JSONObject)responseChoices.get(i);
+			if (choice.get("content") != null) {
+				firstChoice = choice;
+				break;
+			}
+		}
+		String responseText = null;
+		if (firstChoice != null) {
+			JSONArray contentList = (JSONArray)firstChoice.get("content");
+			JSONObject firstContent = (JSONObject)contentList.get(0);
+			responseText = (String)firstContent.get("text");
+		}
 		return new OpenAIResponse(responseText, (int)promptTokens, (int)responseTokens, (int)totalTokens,
-								!didFinish, jsonString, responseCode);
+				incompleteReason, jsonString, responseCode);
 	}
 	
 	/*
@@ -179,7 +183,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(chatUrlString).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(prompt.socketReadTimeout);
 			connection.setRequestMethod("POST");
 			connection.setRequestProperty("Content-Type", "application/json");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
@@ -235,7 +239,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(filesUrlString).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("POST");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 			connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
@@ -332,7 +336,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(batchUrlString).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("POST");
 			connection.setRequestProperty("Content-Type", "application/json");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
@@ -340,7 +344,7 @@ public class OpenAI {
 			
 			final String jsonInputString = "{"
 					+ "\"input_file_id\": \"" + fileId + "\","
-					+ "\"endpoint\": \"/v1/chat/completions\","
+					+ "\"endpoint\": \"" + batchEndpoint + "\","
 					+ "\"completion_window\": \"24h\""
 					+ "}";
 			
@@ -395,7 +399,7 @@ public class OpenAI {
 			try {
 				URL url = new URI(batchUrlString + "/" + batchID).toURL();
 				HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-				connection.setReadTimeout(socketReadTimeout);
+				connection.setReadTimeout(batchApiTimeoutMs);
 				connection.setRequestMethod("GET");
 				connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 				connection.setDoOutput(true);
@@ -536,7 +540,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(batchUrlString + "?limit=" + maxBatchCount).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("GET");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 			
@@ -631,7 +635,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(filesUrlString + "/" + fileId + "/content").toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("GET");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 			
@@ -702,7 +706,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(filesUrlString).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("GET");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 			connection.setDoOutput(true);
@@ -760,7 +764,7 @@ public class OpenAI {
  			try {
  				URL url = new URI(filesUrlString + "/" + fileId).toURL();
  				HttpURLConnection connection = (HttpURLConnection) url.openConnection();
- 				connection.setReadTimeout(socketReadTimeout);
+ 				connection.setReadTimeout(batchApiTimeoutMs);
  				connection.setRequestMethod("DELETE");
  				connection.setRequestProperty("Authorization", "Bearer " + apiKey);
  				connection.setDoOutput(true);
@@ -807,7 +811,7 @@ public class OpenAI {
 		try {
 			URL url = new URI(filesUrlString + "/" + fileId).toURL();
 			HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-			connection.setReadTimeout(socketReadTimeout);
+			connection.setReadTimeout(batchApiTimeoutMs);
 			connection.setRequestMethod("DELETE");
 			connection.setRequestProperty("Authorization", "Bearer " + apiKey);
 			connection.setDoOutput(true);
