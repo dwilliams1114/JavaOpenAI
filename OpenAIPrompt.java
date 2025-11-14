@@ -107,8 +107,14 @@ public class OpenAIPrompt {
 			return;
 		}
 		
-		// Add image data to the most recent message in the chat history
 		final ChatMessage lastMessage = messages.get(messages.size() - 1);
+		if (lastMessage.role.equals("assistant")) {
+			new Exception("Cannot add image to message with role 'assistant'").printStackTrace();
+			System.exit(1);
+			return;
+		}
+		
+		// Add image data to the most recent message in the chat history
 		lastMessage.images.add(base64String);
 		lastMessage.imageDetails.add(imageDetail);
 	}

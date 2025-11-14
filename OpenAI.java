@@ -32,9 +32,14 @@ public class OpenAI {
 	private final static String filesUrlString = "https://api.openai.com/v1/files";
 	
 	private final static int batchApiTimeoutMs = 5 * 1000;
-	
+
+	/** Return the JSON request that will be sent directly to OpenAI.
+	 * 
+	 * @param prompt Prompt to send to OpenAI API
+	 * @return Stringified JSON representing the given prompt.
+	 */
 	@SuppressWarnings("unchecked")
-	protected static String createJSONStringFromPrompt(OpenAIPrompt prompt) {
+	public static String createJSONStringFromPrompt(OpenAIPrompt prompt) {
 		
 		if (prompt.modelName == null) {
 			new Exception("Must set model name").printStackTrace();
@@ -66,27 +71,40 @@ public class OpenAI {
 		// Add all the messages
 		for (ChatMessage message : prompt.messages) {
 			
-			ArrayList<JSONObject> contents = new ArrayList<JSONObject>();
+			Object contentsObject = null;
 			
-			JSONObject textContentJSON = new JSONObject();
-			textContentJSON.put("type", "input_text");
-			textContentJSON.put("text", message.content);
-			
-			contents.add(textContentJSON);
-			
-			for (int i = 0; i < message.images.size(); i++) {
+			if (message.images.size() > 0) {
 				
-				JSONObject imageContentJSON = new JSONObject();
-				imageContentJSON.put("type", "input_image");
-				imageContentJSON.put("image_url", "data:image/jpg;base64," + message.images.get(i));
-				imageContentJSON.put("detail", message.imageDetails.get(i).toString());
+				// Create a multi-modal content type:
 				
-				contents.add(imageContentJSON);
+				ArrayList<JSONObject> contents = new ArrayList<JSONObject>();
+				
+				JSONObject textContentJSON = new JSONObject();
+				textContentJSON.put("type", "input_text");
+				textContentJSON.put("text", message.content);
+				
+				contents.add(textContentJSON);
+				
+				for (int i = 0; i < message.images.size(); i++) {
+					
+					JSONObject imageContentJSON = new JSONObject();
+					imageContentJSON.put("type", "input_image");
+					imageContentJSON.put("image_url", "data:image/jpg;base64," + message.images.get(i));
+					imageContentJSON.put("detail", message.imageDetails.get(i).toString());
+					
+					contents.add(imageContentJSON);
+				}
+			
+				contentsObject = contents;
+			} else {
+				
+				// Create a simple-form text message:
+				contentsObject = message.content;
 			}
 			
 			JSONObject messageJSON = new JSONObject();
 			messageJSON.put("role", message.role);
-			messageJSON.put("content", contents);
+			messageJSON.put("content", contentsObject);
 			
 			messages.add(messageJSON);
 		}
