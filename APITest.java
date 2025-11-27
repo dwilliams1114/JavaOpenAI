@@ -4,7 +4,7 @@ import java.awt.image.BufferedImage;
 
 // Created by Daniel Williams
 // Created on August 10, 2024
-// Last updated on November 12, 2025
+// Last updated on November 26, 2025
 // This class is used for testing the APIs for OpenAI's chat models.
 
 public class APITest {

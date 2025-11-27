@@ -19,7 +19,7 @@ import org.json.simple.parser.JSONParser;
 
 // Created by Daniel Williams
 // Created on August 10, 2024
-// Last updated on November 12, 2025
+// Last updated on November 26, 2025
 // This is an API for accessing OpenAI's AI chat models.
 
 public class OpenAI {
@@ -214,6 +214,15 @@ public class OpenAI {
 			os.close();
 			
 			responseCode = connection.getResponseCode();
+			
+			/* TODO consider this code for easy debugging:
+			InputStream inputStream;
+	        if (responseCode >= 400) {
+	            inputStream = connection.getErrorStream();
+	        } else {
+	            inputStream = connection.getInputStream();
+	        }
+			*/
 			
 			// Extract and print all response headers
 			//final int tokensRemaining = getRemainingTokensFromRequest(connection);

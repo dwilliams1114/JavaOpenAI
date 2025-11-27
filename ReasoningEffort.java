@@ -1,6 +1,7 @@
 package openAI;
 
 public enum ReasoningEffort {
+	NONE("none"),
 	LOW("low"),
 	MEDIUM("medium"),
 	HIGH("high");
